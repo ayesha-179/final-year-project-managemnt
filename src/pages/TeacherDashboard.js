@@ -1,213 +1,182 @@
-import React, { useContext } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  StyleSheet,
-  SafeAreaView,
-} from 'react-native';
-import { AppContext } from '../context/AppContext';
+import React, { useState } from 'react';
 
-export default function TeacherDashboard({ navigation }) {
-  const { teachers, groups, currentTeacherId, acceptProposal } =
-    useContext(AppContext);
+export default function TeacherDashboard({ currentUser, teachers, groups, acceptProposal, addComment, getCommentsForGroup, handleLogout }) {
+  const [showCommentModal, setShowCommentModal] = useState(false);
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [commentText, setCommentText] = useState('');
+  const [viewDetailsGroup, setViewDetailsGroup] = useState(null);
 
-  const teacherRecord = teachers.find(t => t.id === currentTeacherId);
+  const teacherRecord = teachers.find(t => t.id === currentUser.teacherId);
   
   if (!teacherRecord) {
     return (
-      <SafeAreaView style={styles.container}>
-        <Text style={styles.errorText}>Error: No teacher profile found</Text>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => navigation.replace('RoleSelector')}
-        >
-          <Text style={styles.backBtnText}>Back</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
+      <div className="container">
+        <div className="error-state">
+          <h2>Error: No teacher profile linked</h2>
+          <button onClick={handleLogout}>Go Back</button>
+        </div>
+      </div>
     );
   }
 
-  const myPending = groups.filter(
-    g => g.teacherId === teacherRecord.id && g.status === 'pending'
-  );
-  const myAccepted = groups.filter(
-    g => g.teacherId === teacherRecord.id && g.status === 'accepted'
-  );
+  const myPending = groups.filter(g => g.teacherId === teacherRecord.id && g.status === 'pending');
+  const myAccepted = groups.filter(g => g.teacherId === teacherRecord.id && g.status === 'accepted');
 
-  const handleAccept = (groupId) => {
-    const success = acceptProposal(teacherRecord.id, groupId);
-    if (success) {
-      Alert.alert('Success', 'Proposal accepted!');
+  const handleAddComment = () => {
+    if (addComment(selectedGroup.id, commentText, 'teacher')) {
+      setShowCommentModal(false);
+      setCommentText('');
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>👨‍🏫 Teacher Dashboard</Text>
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={() => navigation.replace('RoleSelector')}
-        >
-          <Text style={styles.logoutText}>Change Role</Text>
-        </TouchableOpacity>
-      </View>
+    <div className="container">
+      <div className="dashboard-header">
+        <div>
+          <h1 className="dashboard-title">👨‍🏫 Teacher Dashboard</h1>
+          <p className="welcome-text">Welcome back, {currentUser.name} ({teacherRecord.name})</p>
+        </div>
+        <button className="change-role-btn" onClick={handleLogout}>
+          Logout →
+        </button>
+      </div>
 
-      <ScrollView>
-        <View style={styles.capacityCard}>
-          <Text style={styles.capacityText}>
-            Your Capacity: {teacherRecord.acceptedGroups} / {teacherRecord.capacity} groups
-          </Text>
-        </View>
+      <div className="capacity-card">
+        <div className="capacity-info">
+          <span>📊 Your Capacity</span>
+          <strong>{teacherRecord.acceptedGroups} / {teacherRecord.capacity} groups accepted</strong>
+        </div>
+        <div className="capacity-bar">
+          <div 
+            className="capacity-fill" 
+            style={{ width: `${(teacherRecord.acceptedGroups / teacherRecord.capacity) * 100}%` }}
+          ></div>
+        </div>
+      </div>
 
-        <Text style={styles.sectionTitle}>Pending Submissions</Text>
-        {myPending.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.mutedText}>No pending proposals.</Text>
-          </View>
-        ) : (
-          myPending.map(group => (
-            <View key={group.id} style={styles.card}>
-              <Text style={styles.proposalTitle}>{group.title}</Text>
-              <TouchableOpacity
-                style={styles.acceptBtn}
-                onPress={() => handleAccept(group.id)}
+      <h2 className="section-title">⏳ Pending Submissions</h2>
+      {myPending.length === 0 ? (
+        <div className="empty-state">
+          <p>No pending submissions. Great job staying on top of things!</p>
+        </div>
+      ) : (
+        <div className="proposals-list">
+          {myPending.map(group => (
+            <div key={group.id} className="proposal-card">
+              <h4>{group.title}</h4>
+              <p className="proposal-teacher">Student: {group.studentName}</p>
+              <p className="proposal-date">Submitted: {new Date(group.createdAt).toLocaleDateString()}</p>
+              <div className="proposal-actions">
+                <button 
+                  className="view-details-btn"
+                  onClick={() => setViewDetailsGroup(group)}
+                >
+                  View Details
+                </button>
+                <button 
+                  className="accept-btn"
+                  onClick={() => acceptProposal(teacherRecord.id, group.id)}
+                >
+                  ✅ Accept Proposal
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h2 className="section-title">✅ Accepted Groups</h2>
+      {myAccepted.length === 0 ? (
+        <div className="empty-state">
+          <p>No accepted groups yet. Start accepting proposals!</p>
+        </div>
+      ) : (
+        <div className="proposals-list">
+          {myAccepted.map(group => (
+            <div key={group.id} className="proposal-card accepted">
+              <div className="proposal-header">
+                <h4>{group.title}</h4>
+                <span className="accepted-badge">✅ Accepted</span>
+              </div>
+              <p className="proposal-teacher">Student: {group.studentName}</p>
+              <button 
+                className="view-details-btn"
+                onClick={() => setViewDetailsGroup(group)}
               >
-                <Text style={styles.acceptBtnText}>✅ Accept Group</Text>
-              </TouchableOpacity>
-            </View>
-          ))
-        )}
+                View Details & Comments →
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
-        <Text style={styles.sectionTitle}>Accepted Groups</Text>
-        {myAccepted.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.mutedText}>No accepted groups yet.</Text>
-          </View>
-        ) : (
-          myAccepted.map(group => (
-            <View key={group.id} style={styles.card}>
-              <View style={styles.row}>
-                <Text style={styles.proposalTitle}>{group.title}</Text>
-                <Text style={styles.acceptedBadge}>accepted</Text>
-              </View>
-            </View>
-          ))
-        )}
-      </ScrollView>
-    </SafeAreaView>
+      {/* View Details Modal */}
+      {viewDetailsGroup && (
+        <div className="modal-overlay" onClick={() => setViewDetailsGroup(null)}>
+          <div className="modal-content large" onClick={(e) => e.stopPropagation()}>
+            <h2>Project Details</h2>
+            <h3>{viewDetailsGroup.title}</h3>
+            <p>Student: {viewDetailsGroup.studentName}</p>
+            <p>Status: <span className={`status-badge ${viewDetailsGroup.status}`}>{viewDetailsGroup.status}</span></p>
+            <p>Submitted: {new Date(viewDetailsGroup.createdAt).toLocaleString()}</p>
+            
+            <h3 className="comments-title">💬 Comments</h3>
+            <div className="comments-section">
+              {getCommentsForGroup(viewDetailsGroup.id).length === 0 ? (
+                <p className="no-comments">No comments yet</p>
+              ) : (
+                getCommentsForGroup(viewDetailsGroup.id).map(comment => (
+                  <div key={comment.id} className="comment-item">
+                    <div className="comment-header">
+                      <strong>{comment.userRole === 'student' ? '🎓 Student' : '👨‍🏫 Teacher'} - {comment.userName}</strong>
+                      <small>{new Date(comment.timestamp).toLocaleString()}</small>
+                    </div>
+                    <p>{comment.text}</p>
+                  </div>
+                ))
+              )}
+            </div>
+            
+            <button 
+              className="add-comment-btn"
+              onClick={() => {
+                setSelectedGroup(viewDetailsGroup);
+                setShowCommentModal(true);
+                setViewDetailsGroup(null);
+              }}
+            >
+              ➕ Add Comment
+            </button>
+            <button className="close-modal-btn" onClick={() => setViewDetailsGroup(null)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Add Comment Modal */}
+      {showCommentModal && (
+        <div className="modal-overlay" onClick={() => setShowCommentModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <h2>Add Comment</h2>
+            <p>Project: <strong>{selectedGroup?.title}</strong></p>
+            <textarea
+              placeholder="Write your feedback here..."
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              rows="4"
+            />
+            <div className="modal-actions">
+              <button className="cancel-btn" onClick={() => setShowCommentModal(false)}>
+                Cancel
+              </button>
+              <button className="confirm-btn" onClick={handleAddComment}>
+                Post Comment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fafaf8',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e6df',
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#1e2a1e',
-  },
-  logoutBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    backgroundColor: '#8aa88a',
-    borderRadius: 8,
-  },
-  logoutText: {
-    color: '#fff',
-    fontWeight: '500',
-  },
-  capacityCard: {
-    backgroundColor: '#e0f0e0',
-    borderRadius: 12,
-    padding: 16,
-    margin: 20,
-    marginTop: 16,
-    alignItems: 'center',
-  },
-  capacityText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#2d5a2d',
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    marginTop: 8,
-    marginBottom: 12,
-    paddingHorizontal: 20,
-  },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginHorizontal: 20,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e2e6df',
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  proposalTitle: {
-    fontSize: 16,
-    fontWeight: '500',
-    marginBottom: 12,
-  },
-  acceptBtn: {
-    backgroundColor: '#6b8f6b',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  acceptBtnText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  acceptedBadge: {
-    backgroundColor: '#e0f0e0',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#2d5a2d',
-  },
-  mutedText: {
-    fontSize: 14,
-    color: '#5b6e5b',
-    textAlign: 'center',
-  },
-  errorText: {
-    fontSize: 18,
-    textAlign: 'center',
-    marginTop: 50,
-    color: '#c97e5a',
-  },
-  backBtn: {
-    backgroundColor: '#6b8f6b',
-    padding: 12,
-    borderRadius: 8,
-    margin: 20,
-    alignItems: 'center',
-  },
-  backBtnText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-});

@@ -1,292 +1,202 @@
-import React, { useContext, useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Modal,
-  Alert,
-  StyleSheet,
-  SafeAreaView,
-} from 'react-native';
-import { AppContext } from '../context/AppContext';
+import React, { useState } from 'react';
 
-export default function StudentDashboard({ navigation }) {
-  const { teachers, groups, submitProposal } = useContext(AppContext);
-  const [modalVisible, setModalVisible] = useState(false);
+export default function StudentDashboard({ currentUser, teachers, groups, submitProposal, addComment, getCommentsForGroup, handleLogout }) {
+  const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState(null);
   const [proposalTitle, setProposalTitle] = useState('');
+  const [showCommentModal, setShowCommentModal] = useState(false);
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [commentText, setCommentText] = useState('');
+  const [viewDetailsGroup, setViewDetailsGroup] = useState(null);
 
-  const myGroups = groups; // In real app, filter by student ID
+  const myGroups = groups.filter(g => g.studentId === currentUser.id);
 
   const handleSubmit = () => {
-    if (!proposalTitle.trim()) {
-      Alert.alert('Error', 'Please enter a project title');
-      return;
+    if (submitProposal(selectedTeacher.id, proposalTitle)) {
+      setShowSubmitModal(false);
+      setProposalTitle('');
     }
-    submitProposal(selectedTeacher.id, proposalTitle);
-    setModalVisible(false);
-    setProposalTitle('');
-    Alert.alert('Success', 'Proposal submitted!');
+  };
+
+  const handleAddComment = () => {
+    if (addComment(selectedGroup.id, commentText, 'student')) {
+      setShowCommentModal(false);
+      setCommentText('');
+    }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>🎓 Student Dashboard</Text>
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={() => navigation.replace('RoleSelector')}
-        >
-          <Text style={styles.logoutText}>Change Role</Text>
-        </TouchableOpacity>
-      </View>
+    <div className="container">
+      <div className="dashboard-header">
+        <div>
+          <h1 className="dashboard-title">🎓 Student Dashboard</h1>
+          <p className="welcome-text">Welcome back, {currentUser.name}!</p>
+        </div>
+        <button className="change-role-btn" onClick={handleLogout}>
+          Logout →
+        </button>
+      </div>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>Available Teachers</Text>
+      <h2 className="section-title">📚 Available Teachers</h2>
+      <div className="teachers-grid">
         {teachers.map(teacher => {
           const isFull = teacher.acceptedGroups >= teacher.capacity;
           return (
-            <View key={teacher.id} style={styles.card}>
-              <View style={styles.row}>
-                <Text style={styles.teacherName}>{teacher.name}</Text>
-                <Text style={styles.badge}>
-                  {teacher.acceptedGroups}/{teacher.capacity}
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={[styles.submitBtn, isFull && styles.disabledBtn]}
+            <div key={teacher.id} className="teacher-card">
+              <div className="teacher-header">
+                <h3>{teacher.name}</h3>
+                <span className="capacity-badge">
+                  {teacher.acceptedGroups}/{teacher.capacity} groups
+                </span>
+              </div>
+              <div className="capacity-bar">
+                <div 
+                  className="capacity-fill" 
+                  style={{ width: `${(teacher.acceptedGroups / teacher.capacity) * 100}%` }}
+                ></div>
+              </div>
+              <button
+                className={`submit-btn ${isFull ? 'disabled' : ''}`}
                 disabled={isFull}
-                onPress={() => {
+                onClick={() => {
                   setSelectedTeacher(teacher);
-                  setModalVisible(true);
+                  setShowSubmitModal(true);
                 }}
               >
-                <Text style={styles.btnText}>
-                  {isFull ? 'Full' : 'Submit Proposal'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                {isFull ? '❌ No Slots Available' : '📝 Submit Proposal'}
+              </button>
+            </div>
           );
         })}
+      </div>
 
-        <Text style={styles.sectionTitle}>My Proposals</Text>
-        {myGroups.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.mutedText}>No proposals yet.</Text>
-          </View>
-        ) : (
-          myGroups.map(group => {
+      <h2 className="section-title">📋 My Proposals</h2>
+      {myGroups.length === 0 ? (
+        <div className="empty-state">
+          <p>No proposals yet. Submit your first proposal above!</p>
+        </div>
+      ) : (
+        <div className="proposals-list">
+          {myGroups.map(group => {
             const teacher = teachers.find(t => t.id === group.teacherId);
+            const groupComments = getCommentsForGroup(group.id);
             return (
-              <View key={group.id} style={styles.card}>
-                <View style={styles.row}>
-                  <Text style={styles.proposalTitle}>{group.title}</Text>
-                  <Text
-                    style={[
-                      styles.statusBadge,
-                      group.status === 'pending'
-                        ? styles.pendingBadge
-                        : styles.acceptedBadge,
-                    ]}
+              <div key={group.id} className="proposal-card">
+                <div className="proposal-header">
+                  <h4>{group.title}</h4>
+                  <span className={`status-badge ${group.status}`}>
+                    {group.status === 'pending' ? '⏳ Pending' : '✅ Accepted'}
+                  </span>
+                </div>
+                <p className="proposal-teacher">Teacher: {teacher?.name}</p>
+                <p className="proposal-date">Submitted: {new Date(group.createdAt).toLocaleDateString()}</p>
+                <div className="proposal-footer">
+                  <span className="comment-count">💬 {groupComments.length} comments</span>
+                  <button 
+                    className="view-details-btn"
+                    onClick={() => setViewDetailsGroup(group)}
                   >
-                    {group.status.toUpperCase()}
-                  </Text>
-                </View>
-                <Text style={styles.mutedText}>Teacher: {teacher?.name}</Text>
-              </View>
+                    View Details →
+                  </button>
+                </div>
+              </div>
             );
-          })
-        )}
-      </ScrollView>
+          })}
+        </div>
+      )}
 
-      <Modal visible={modalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Submit Proposal</Text>
-            <Text style={styles.modalSubtitle}>
-              Teacher: {selectedTeacher?.name}
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter project title"
+      {/* Submit Proposal Modal */}
+      {showSubmitModal && (
+        <div className="modal-overlay" onClick={() => setShowSubmitModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <h2>Submit New Proposal</h2>
+            <p>Teacher: <strong>{selectedTeacher?.name}</strong></p>
+            <input
+              type="text"
+              placeholder="Enter your project title"
               value={proposalTitle}
-              onChangeText={setProposalTitle}
+              onChange={(e) => setProposalTitle(e.target.value)}
+              autoFocus
             />
-            <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={[styles.modalBtn, styles.cancelBtn]}
-                onPress={() => setModalVisible(false)}
-              >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalBtn, styles.submitModalBtn]}
-                onPress={handleSubmit}
-              >
-                <Text style={styles.submitBtnText}>Submit</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+            <div className="modal-actions">
+              <button className="cancel-btn" onClick={() => setShowSubmitModal(false)}>
+                Cancel
+              </button>
+              <button className="confirm-btn" onClick={handleSubmit}>
+                Submit Proposal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Details Modal */}
+      {viewDetailsGroup && (
+        <div className="modal-overlay" onClick={() => setViewDetailsGroup(null)}>
+          <div className="modal-content large" onClick={(e) => e.stopPropagation()}>
+            <h2>Project Details</h2>
+            <h3>{viewDetailsGroup.title}</h3>
+            <p>Teacher: {teachers.find(t => t.id === viewDetailsGroup.teacherId)?.name}</p>
+            <p>Status: <span className={`status-badge ${viewDetailsGroup.status}`}>{viewDetailsGroup.status}</span></p>
+            <p>Submitted: {new Date(viewDetailsGroup.createdAt).toLocaleString()}</p>
+            
+            <h3 className="comments-title">💬 Comments</h3>
+            <div className="comments-section">
+              {getCommentsForGroup(viewDetailsGroup.id).length === 0 ? (
+                <p className="no-comments">No comments yet. Be the first to comment!</p>
+              ) : (
+                getCommentsForGroup(viewDetailsGroup.id).map(comment => (
+                  <div key={comment.id} className="comment-item">
+                    <div className="comment-header">
+                      <strong>{comment.userRole === 'student' ? '🎓 Student' : '👨‍🏫 Teacher'} - {comment.userName}</strong>
+                      <small>{new Date(comment.timestamp).toLocaleString()}</small>
+                    </div>
+                    <p>{comment.text}</p>
+                  </div>
+                ))
+              )}
+            </div>
+            
+            <button 
+              className="add-comment-btn"
+              onClick={() => {
+                setSelectedGroup(viewDetailsGroup);
+                setShowCommentModal(true);
+                setViewDetailsGroup(null);
+              }}
+            >
+              ➕ Add Comment
+            </button>
+            <button className="close-modal-btn" onClick={() => setViewDetailsGroup(null)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Add Comment Modal */}
+      {showCommentModal && (
+        <div className="modal-overlay" onClick={() => setShowCommentModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <h2>Add Comment</h2>
+            <p>Project: <strong>{selectedGroup?.title}</strong></p>
+            <textarea
+              placeholder="Write your comment here..."
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              rows="4"
+            />
+            <div className="modal-actions">
+              <button className="cancel-btn" onClick={() => setShowCommentModal(false)}>
+                Cancel
+              </button>
+              <button className="confirm-btn" onClick={handleAddComment}>
+                Post Comment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fafaf8',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e6df',
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#1e2a1e',
-  },
-  logoutBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    backgroundColor: '#8aa88a',
-    borderRadius: 8,
-  },
-  logoutText: {
-    color: '#fff',
-    fontWeight: '500',
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    marginTop: 20,
-    marginBottom: 12,
-    paddingHorizontal: 20,
-    color: '#1e2a1e',
-  },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginHorizontal: 20,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e2e6df',
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  teacherName: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  badge: {
-    backgroundColor: '#e2e6df',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-    fontSize: 12,
-  },
-  submitBtn: {
-    backgroundColor: '#6b8f6b',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  disabledBtn: {
-    backgroundColor: '#cbd5c0',
-  },
-  btnText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  proposalTitle: {
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  pendingBadge: {
-    backgroundColor: '#f0eee3',
-    color: '#6b5e3a',
-  },
-  acceptedBadge: {
-    backgroundColor: '#e0f0e0',
-    color: '#2d5a2d',
-  },
-  mutedText: {
-    fontSize: 12,
-    color: '#5b6e5b',
-    marginTop: 8,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modal: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 24,
-    width: '90%',
-    maxWidth: 400,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 8,
-  },
-  modalSubtitle: {
-    fontSize: 14,
-    color: '#5b6e5b',
-    marginBottom: 16,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#e2e6df',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-    marginBottom: 20,
-  },
-  modalButtons: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  modalBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  cancelBtn: {
-    backgroundColor: '#e2e6df',
-  },
-  submitModalBtn: {
-    backgroundColor: '#6b8f6b',
-  },
-  cancelBtnText: {
-    color: '#1e2a1e',
-    fontWeight: '500',
-  },
-  submitBtnText: {
-    color: '#fff',
-    fontWeight: '500',
-  },
-});
